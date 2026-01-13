@@ -1,4 +1,3 @@
-// backend/server.js
 const express = require("express");
 const dotenv = require("dotenv");
 const cors = require("cors");
@@ -11,9 +10,43 @@ connectDB();
 const app = express();
 
 // CORS configuration
+const allowedOrigins = [
+  process.env.FRONTEND_URL, // https://epaper-frontend-hgcd.vercel.app
+  "http://localhost:5173",
+  "http://localhost:3000",
+];
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    origin: function (origin, callback) {
+      // Allow requests with no origin (like mobile apps, curl, etc)
+      if (!origin) return callback(null, true);
+
+      // Check if the origin is in the allowed list
+      if (allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      // Also check without trailing slash if needed
+      const normalizedOrigin = origin.endsWith("/")
+        ? origin.slice(0, -1)
+        : origin;
+
+      if (
+        allowedOrigins.some((allowed) => {
+          const normalizedAllowed = allowed.endsWith("/")
+            ? allowed.slice(0, -1)
+            : allowed;
+          return normalizedAllowed === normalizedOrigin;
+        })
+      ) {
+        return callback(null, true);
+      }
+
+      // If origin is not allowed
+      console.error(`CORS blocked for origin: ${origin}`);
+      return callback(new Error("Not allowed by CORS"), false);
+    },
     credentials: true,
   })
 );
@@ -49,6 +82,13 @@ app.use((err, req, res, next) => {
   if (err.message.includes("image files")) {
     return res.status(400).json({
       message: err.message,
+    });
+  }
+
+  // CORS errors
+  if (err.message === "Not allowed by CORS") {
+    return res.status(403).json({
+      message: "CORS policy: Origin not allowed",
     });
   }
 
